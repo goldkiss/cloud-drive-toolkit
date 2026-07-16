@@ -13,7 +13,13 @@ import urllib.parse
 import urllib.error
 import urllib.request
 
-ENV_PATH = os.path.expanduser("~/.hermes/.env")
+ENV_PATH = os.environ.get(
+    "HERMES_ENV_PATH",
+    os.path.join(
+        os.environ.get("HERMES_HOME", os.path.expanduser("~/.hermes")),
+        ".env"
+    )
+)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -23,16 +29,21 @@ if hasattr(sys.stderr, "reconfigure"):
 # ============ 环境变量工具 ============
 
 def _from_env_file(key):
-    """从 .env 文件读取变量"""
-    if not os.path.exists(ENV_PATH):
-        return None
-    with open(ENV_PATH) as f:
-        for line in f:
-            line = line.strip()
-            if line.startswith(f"{key}="):
-                return line.split("=", 1)[1].strip("\"'")
-            if line.startswith(f"export {key}="):
-                return line.split("=", 1)[1].strip("\"'")
+    """从 .env 文件读取变量（优先当前 profile，fallback 到全局）"""
+    paths = [ENV_PATH]
+    global_env = os.path.expanduser("~/.hermes/.env")
+    if global_env != ENV_PATH and os.path.exists(global_env):
+        paths.append(global_env)
+    for env_path in paths:
+        if not os.path.exists(env_path):
+            continue
+        with open(env_path) as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith(f"{key}="):
+                    return line.split("=", 1)[1].strip("\"'")
+                if line.startswith(f"export {key}="):
+                    return line.split("=", 1)[1].strip("\"'")
     return None
 
 def _save_env_file(key, value):
